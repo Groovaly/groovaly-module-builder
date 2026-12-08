@@ -7,35 +7,7 @@
  * (September 2026 price grid). When the workbook changes, update this file.
  */
 
-/* ------------------------------------------------------------------ */
-/* Access                                                              */
-/* ------------------------------------------------------------------ */
-
-/**
- * The password is never stored in clear. To change it, run:
- *   npm run cobra:password -- "new password"
- * and paste the printed hash below. Changing it logs out every device.
- *
- * Note: this is a gate, not real security — the page is a static site, so a
- * technical visitor could bypass it. Nothing secret is on the page (prices
- * are the public ones); the gate keeps the tool away from the public.
- */
-export const PASSWORD_SALT = 'groovaly-cobra-v1:';
-export const PASSWORD_SHA256 = '92c54b43c2415e1ea3341e692ecc101dc6f64a79ed28484297b156ecd2ecf399';
-
-/* ------------------------------------------------------------------ */
-/* Where orders are sent                                               */
-/* ------------------------------------------------------------------ */
-
-/**
- * Formspree endpoint. Formspree emails each submission to Romain and keeps
- * it in the Formspree dashboard (exportable as CSV).
- * Recommended: create a dedicated "Cobra" form in Formspree and paste its
- * endpoint here, so store orders are kept apart from website quote requests.
- */
-export const FORM_ENDPOINT = 'https://formspree.io/f/xkjjedjk';
-
-export const STORE_NAME = 'Cobra';
+/* Store-specific settings (name, logo, password, order form) live in ./stores.ts. */
 
 /**
  * Address autocomplete for France: IGN Géoplateforme geocoding (Base Adresse

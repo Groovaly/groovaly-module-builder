@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import designTokens from '../design-tokens.json';
 import {
   ModuleBuilder,
@@ -8,13 +8,9 @@ import {
 import {
   COUNTRIES,
   FINISHES,
-  FORM_ENDPOINT,
-  PASSWORD_SALT,
-  PASSWORD_SHA256,
   PRICE_NOTES,
   SHEENS,
   SIGNATURES,
-  STORE_NAME,
   type Finish,
   type FinishId,
 } from './config';
@@ -29,10 +25,19 @@ import {
   type PriceBreakdown,
 } from './pricing';
 import { RalPicker } from './RalPicker';
+import { PASSWORD_SALT, type StoreConfig } from './stores';
 import { AddressAutocomplete } from './AddressAutocomplete';
 import type { RalColour } from './ralColors';
 
-const UNLOCK_KEY = 'groovaly-cobra-unlock';
+const StoreContext = createContext<StoreConfig | null>(null);
+
+function useStore(): StoreConfig {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('Seller page rendered without a store');
+  return store;
+}
+
+const unlockKey = (store: StoreConfig) => `groovaly-${store.id}-unlock`;
 const withBase = (path: string): string => `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`;
 
 type Mode = 'custom' | 'signature';
@@ -112,11 +117,11 @@ async function sha256Hex(text: string): Promise<string> {
     .join('');
 }
 
-function makeReference(date: Date): string {
+function makeReference(date: Date, prefix: string): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   const stamp = `${String(date.getFullYear()).slice(2)}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
   const random = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `CB-${stamp}-${random}`;
+  return `${prefix}-${stamp}-${random}`;
 }
 
 function formatDate(date: Date): string {
@@ -141,6 +146,7 @@ function themeVars(): CSSProperties {
 /* ------------------------------------------------------------------ */
 
 function PasswordGate({ onUnlock }: { onUnlock: () => void }): JSX.Element {
+  const store = useStore();
   const [value, setValue] = useState('');
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -150,8 +156,8 @@ function PasswordGate({ onUnlock }: { onUnlock: () => void }): JSX.Element {
     setChecking(true);
     try {
       const hash = await sha256Hex(PASSWORD_SALT + value);
-      if (hash === PASSWORD_SHA256) {
-        safeStorageSet(UNLOCK_KEY, PASSWORD_SHA256);
+      if (hash === store.passwordSha256) {
+        safeStorageSet(unlockKey(store), store.passwordSha256);
         onUnlock();
       } else {
         setError(true);
@@ -165,7 +171,7 @@ function PasswordGate({ onUnlock }: { onUnlock: () => void }): JSX.Element {
     <div className="cb-gate">
       <form className="cb-gate-card" onSubmit={submit}>
         <img src={withBase('/brand/Logo_Groovaly.webp')} alt="Groovaly" className="cb-gate-logo" />
-        <p className="cb-eyebrow">Espace {STORE_NAME}</p>
+        <p className="cb-eyebrow">Espace {store.name}</p>
         <h1 className="cb-gate-title">Golden Age</h1>
         <label className="cb-field">
           <span>Mot de passe</span>
@@ -193,34 +199,33 @@ function PasswordGate({ onUnlock }: { onUnlock: () => void }): JSX.Element {
 /* Main page                                                           */
 /* ------------------------------------------------------------------ */
 
-export default function CobraApp(): JSX.Element {
-  const [unlocked, setUnlocked] = useState(() => safeStorageGet(UNLOCK_KEY) === PASSWORD_SHA256);
+export default function CobraApp({ store }: { store: StoreConfig }): JSX.Element {
+  const [unlocked, setUnlocked] = useState(() => safeStorageGet(unlockKey(store)) === store.passwordSha256);
 
   useEffect(() => {
-    document.title = `Collection Golden Age · ${STORE_NAME}`;
-  }, []);
-
-  if (!unlocked) {
-    return (
-      <main className="cb-app" style={themeVars()}>
-        <PasswordGate onUnlock={() => setUnlocked(true)} />
-      </main>
-    );
-  }
+    document.title = `Collection Golden Age · ${store.name}`;
+  }, [store.name]);
 
   return (
-    <main className="cb-app" style={themeVars()}>
-      <SellerPage
-        onLock={() => {
-          safeStorageSet(UNLOCK_KEY, null);
-          setUnlocked(false);
-        }}
-      />
-    </main>
+    <StoreContext.Provider value={store}>
+      <main className="cb-app" style={themeVars()}>
+        {unlocked ? (
+          <SellerPage
+            onLock={() => {
+              safeStorageSet(unlockKey(store), null);
+              setUnlocked(false);
+            }}
+          />
+        ) : (
+          <PasswordGate onUnlock={() => setUnlocked(true)} />
+        )}
+      </main>
+    </StoreContext.Provider>
   );
 }
 
 function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
+  const store = useStore();
   const builderRef = useRef<BuilderController | null>(null);
   const [mode, setMode] = useState<Mode>('custom');
   const [snapshot, setSnapshot] = useState<CompositionSnapshot>({ placedItems: [], addFeet: false, metrics: null });
@@ -291,7 +296,7 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
     setSubmitError(null);
 
     const sentAt = new Date();
-    const reference = makeReference(sentAt);
+    const reference = makeReference(sentAt, store.referencePrefix);
 
     let compositionText = '';
     let layoutJson = '';
@@ -319,10 +324,10 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
       .join('\n');
 
     const fields: Array<[string, string]> = [
-      ['_subject', `${STORE_NAME} · ${form.requestType} ${reference} · ${clientFullName(form)} · ${formatEuro(breakdown.total)}`],
+      ['_subject', `${store.name} · ${form.requestType} ${reference} · ${clientFullName(form)} · ${formatEuro(breakdown.total)}`],
       ['Référence', reference],
       ['Date', formatDate(sentAt)],
-      ['Magasin', STORE_NAME],
+      ['Magasin', store.name],
       ['Type de demande', form.requestType],
       ['Vendeur', form.seller],
       ['Composition', compositionLabel],
@@ -354,7 +359,7 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
     for (const [key, value] of fields) body.append(key, value);
 
     try {
-      const response = await fetch(FORM_ENDPOINT, {
+      const response = await fetch(store.formEndpoint, {
         method: 'POST',
         headers: { Accept: 'application/json' },
         body,
@@ -384,7 +389,12 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
     <>
       <header className="cb-header">
         <div className="cb-header-brand">
-          <img src={withBase('/brand/Logo_Cobra.png')} alt={STORE_NAME} className="cb-header-store-logo" />
+          <img
+            src={withBase(store.logoPath)}
+            alt={store.name}
+            className="cb-header-store-logo"
+            style={{ height: `${store.logoHeight}px` }}
+          />
           <span className="cb-header-x">×</span>
           <img src={withBase('/brand/Logo_Groovaly.webp')} alt="Groovaly" className="cb-header-logo" />
         </div>
@@ -528,7 +538,7 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
 
               <div className="cb-grid-2">
                 <label className="cb-field">
-                  <span>Vendeur {STORE_NAME} *</span>
+                  <span>Vendeur {store.name} *</span>
                   <input required value={form.seller} onChange={(event) => update('seller', event.target.value)} />
                 </label>
                 <label className="cb-field">
@@ -773,6 +783,7 @@ function PriceTable({ breakdown, finish }: { breakdown: PriceBreakdown; finish: 
 /* ------------------------------------------------------------------ */
 
 function Confirmation({ order, onNew }: { order: SentOrder; onNew: () => void }): JSX.Element {
+  const store = useStore();
   const { form } = order;
   return (
     <section className="cb-confirm">
@@ -790,7 +801,7 @@ function Confirmation({ order, onNew }: { order: SentOrder; onNew: () => void })
           <img src={withBase('/brand/Logo_Groovaly.webp')} alt="Groovaly" className="cb-header-logo" />
           <div>
             <p className="cb-eyebrow">
-              {form.requestType} · {STORE_NAME}
+              {form.requestType} · {store.name}
             </p>
             <h2 className="cb-confirm-title">{order.reference}</h2>
             <p className="cb-muted">{formatDate(order.sentAt)}</p>
