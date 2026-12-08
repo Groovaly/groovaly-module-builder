@@ -30,6 +30,11 @@ export type StoreConfig = {
   formEndpoint: string;
   /** Prefix of order references, e.g. CB-261106-AB12. */
   referencePrefix: string;
+  /**
+   * For a store run by one person: their first name. The page then has no
+   * "seller" field and this name is sent with every order.
+   */
+  contactName?: string;
 };
 
 export const PASSWORD_SALT = 'groovaly-cobra-v1:';
@@ -53,4 +58,5 @@ export const SONS_ET_IMAGES_DHIER: StoreConfig = {
   // Same form as Cobra until a dedicated Formspree form is created.
   formEndpoint: 'https://formspree.io/f/xkjjedjk',
   referencePrefix: 'SI',
+  contactName: 'Antoine',
 };

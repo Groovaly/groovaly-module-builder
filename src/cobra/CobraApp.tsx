@@ -234,7 +234,7 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
   const [sheen, setSheen] = useState<string>('À définir');
   const [ral, setRal] = useState<RalColour | null>(null);
   const [otherColour, setOtherColour] = useState('');
-  const [form, setForm] = useState<CustomerForm>(EMPTY_FORM);
+  const [form, setForm] = useState<CustomerForm>(() => ({ ...EMPTY_FORM, seller: store.contactName ?? '' }));
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sent, setSent] = useState<SentOrder | null>(null);
@@ -329,7 +329,7 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
       ['Date', formatDate(sentAt)],
       ['Magasin', store.name],
       ['Type de demande', form.requestType],
-      ['Vendeur', form.seller],
+      [store.contactName ? 'Contact boutique' : 'Vendeur', form.seller],
       ['Composition', compositionLabel],
       ['Finition', finish.label],
       ['Brillance', finish.isLacquer ? sheen : '—'],
@@ -537,10 +537,12 @@ function SellerPage({ onLock }: { onLock: () => void }): JSX.Element {
               </div>
 
               <div className="cb-grid-2">
-                <label className="cb-field">
-                  <span>Vendeur {store.name} *</span>
-                  <input required value={form.seller} onChange={(event) => update('seller', event.target.value)} />
-                </label>
+                {store.contactName ? null : (
+                  <label className="cb-field">
+                    <span>Vendeur {store.name} *</span>
+                    <input required value={form.seller} onChange={(event) => update('seller', event.target.value)} />
+                  </label>
+                )}
                 <label className="cb-field">
                   <span>Type de demande *</span>
                   <select
@@ -843,8 +845,8 @@ function Confirmation({ order, onNew }: { order: SentOrder; onNew: () => void })
               {form.postalCode} {form.city}
             </p>
             <p>{form.country}</p>
-            <h3 className="cb-subhead">Vendeur</h3>
-            <p>{form.seller}</p>
+            <h3 className="cb-subhead">{store.contactName ? 'Votre contact' : 'Vendeur'}</h3>
+            <p>{store.contactName ? `${form.seller}, ${store.name}` : form.seller}</p>
           </div>
         </div>
         {form.notes ? (
